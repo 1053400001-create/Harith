@@ -66,11 +66,38 @@ jobs:
           }
           EOF
 
+          mkdir -p app/src/main/res/mipmap-anydpi-v26 app/src/main/res/drawable
+
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/icon_back" />
+              <foreground android:drawable="@drawable/icon_front" />
+          </adaptive-icon>
+          EOF
+
+          cat > app/src/main/res/drawable/icon_back.xml <<'EOF'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <gradient android:angle="315" android:startColor="#1E1B4B" android:endColor="#7C3AED" />
+          </shape>
+          EOF
+
+          cat > app/src/main/res/drawable/icon_front.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#FFFFFF"
+                  android:pathData="M48,30h12v24h10L54,71L38,54h10z" />
+              <path android:fillColor="#FFFFFF"
+                  android:pathData="M34,74h40v7H34z" />
+          </vector>
+          EOF
+
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
               <application
                   android:label="Download harith"
+                  android:icon="@mipmap/ic_launcher"
                   android:extractNativeLibs="true"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar">
                   <activity
@@ -96,6 +123,10 @@ jobs:
           package com.harith.download
 
           import android.app.Activity
+          import android.content.ClipboardManager
+          import android.graphics.Color
+          import android.graphics.Typeface
+          import android.graphics.drawable.GradientDrawable
           import android.content.ContentValues
           import android.content.Intent
           import android.os.Bundle
@@ -108,6 +139,10 @@ jobs:
           import com.yausername.youtubedl_android.YoutubeDL
           import com.yausername.youtubedl_android.YoutubeDLRequest
           import java.io.File
+          import java.net.HttpURLConnection
+          import java.net.URL
+          import java.net.URLEncoder
+          import org.json.JSONObject
 
           class MainActivity : Activity() {
               private lateinit var input: EditText
@@ -120,33 +155,93 @@ jobs:
                   super.onCreate(savedInstanceState)
                   val title = TextView(this).apply {
                       text = "Download harith"
-                      textSize = 28f
+                      textSize = 30f
+                      setTextColor(Color.WHITE)
+                      typeface = Typeface.DEFAULT_BOLD
                       gravity = Gravity.CENTER
                   }
-                  input = EditText(this).apply { hint = "الصق الرابط هنا" }
+                  val subtitle = TextView(this).apply {
+                      text = "نزّل الفيديو بضغطة وحدة"
+                      textSize = 15f
+                      setTextColor(Color.parseColor("#C7D2FE"))
+                      gravity = Gravity.CENTER
+                      setPadding(0, dp(6), 0, dp(28))
+                  }
+                  input = EditText(this).apply {
+                      hint = "الصق الرابط هنا"
+                      setSingleLine(true)
+                      textSize = 15f
+                      setTextColor(Color.parseColor("#111827"))
+                      setHintTextColor(Color.parseColor("#9CA3AF"))
+                      background = rounded("#F3F4F6")
+                      setPadding(dp(16), dp(14), dp(16), dp(14))
+                  }
+                  val paste = Button(this).apply {
+                      text = "لصق"
+                      isAllCaps = false
+                      textSize = 15f
+                      setTextColor(Color.parseColor("#4338CA"))
+                      background = rounded("#E0E7FF")
+                      stateListAnimator = null
+                      setOnClickListener {
+                          val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                          val copied = clipboard.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)
+                          if (copied != null) input.setText(copied)
+                      }
+                  }
                   button = Button(this).apply {
                       text = "تنزيل"
+                      isAllCaps = false
+                      textSize = 18f
+                      setTextColor(Color.WHITE)
+                      background = rounded("#4F46E5")
+                      stateListAnimator = null
                       isEnabled = false
+                      alpha = 0.5f
                       setOnClickListener { download() }
                   }
                   status = TextView(this).apply {
                       text = "جاري التجهيز..."
-                      textSize = 16f
+                      textSize = 14f
+                      setTextColor(Color.parseColor("#4B5563"))
                       gravity = Gravity.CENTER
+                      setPadding(0, dp(14), 0, 0)
+                  }
+                  fun row(top: Int) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) }
+                  val card = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      background = rounded("#FFFFFF", 24)
+                      setPadding(dp(20), dp(22), dp(20), dp(22))
+                      addView(input, row(0))
+                      addView(paste, row(10))
+                      addView(button, row(10))
+                      addView(status, row(0))
                   }
                   val layout = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       layoutDirection = View.LAYOUT_DIRECTION_RTL
                       gravity = Gravity.CENTER
-                      setPadding(48, 48, 48, 48)
+                      setPadding(dp(24), dp(24), dp(24), dp(24))
+                      background = GradientDrawable(
+                          GradientDrawable.Orientation.TL_BR,
+                          intArrayOf(Color.parseColor("#1E1B4B"), Color.parseColor("#6D28D9")))
                       addView(title)
-                      addView(input)
-                      addView(button)
-                      addView(status)
+                      addView(subtitle)
+                      addView(card, LinearLayout.LayoutParams(-1, -2))
                   }
+                  window.statusBarColor = Color.parseColor("#1E1B4B")
+                  window.navigationBarColor = Color.parseColor("#1E1B4B")
+                  window.decorView.systemUiVisibility = 0
                   setContentView(layout)
                   readShared(intent)
                   prepare()
+              }
+
+              private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+              private fun rounded(color: String, radius: Int = 14) = GradientDrawable().apply {
+                  setColor(Color.parseColor(color))
+                  cornerRadius = dp(radius).toFloat()
               }
 
               override fun onNewIntent(intent: Intent) {
@@ -168,13 +263,14 @@ jobs:
                           FFmpeg.getInstance().init(applicationContext)
                           try {
                               YoutubeDL.getInstance().updateYoutubeDL(
-                                  applicationContext, YoutubeDL.UpdateChannel.STABLE)
+                                  applicationContext, YoutubeDL.UpdateChannel.NIGHTLY)
                           } catch (e: Exception) {
                               e.printStackTrace()
                           }
                           runOnUiThread {
                               ready = true
                               button.isEnabled = true
+                              button.alpha = 1f
                               status.text = "جاهز"
                               if (intent.action == Intent.ACTION_SEND) download()
                           }
@@ -192,23 +288,14 @@ jobs:
                   }
                   busy = true
                   button.isEnabled = false
+                  button.alpha = 0.5f
                   status.text = "جاري التنزيل..."
                   Thread {
                       val folder = File(cacheDir, "dl")
                       val message = try {
                           folder.deleteRecursively()
                           folder.mkdirs()
-                          val request = YoutubeDLRequest(url)
-                          request.addOption("-o", folder.absolutePath + "/%(id)s.%(ext)s")
-                          request.addOption("-f", "bv*+ba/b")
-                          request.addOption("-S", "vcodec:h264,res,acodec:m4a")
-                          request.addOption("--merge-output-format", "mp4")
-                          request.addOption("--no-playlist")
-                          YoutubeDL.getInstance().execute(request) { progress, _, _ ->
-                              if (progress >= 0) runOnUiThread {
-                                  if (busy) status.text = "جاري التنزيل ${progress.toInt()}%"
-                              }
-                          }
+                          if ("tiktok.com" in url) tiktok(url, folder) else ytdlp(url, folder)
                           val files = folder.listFiles().orEmpty()
                           if (files.isEmpty()) throw Exception("ما نزل أي ملف")
                           files.forEach { save(it) }
@@ -220,9 +307,68 @@ jobs:
                       runOnUiThread {
                           busy = false
                           button.isEnabled = true
+                          button.alpha = 1f
                           status.text = message
                       }
                   }.start()
+              }
+
+              private fun ytdlp(url: String, folder: File) {
+                  val request = YoutubeDLRequest(url)
+                  request.addOption("-o", folder.absolutePath + "/%(id)s.%(ext)s")
+                  request.addOption("-f", "bv*+ba/b")
+                  request.addOption("-S", "vcodec:h264,res,acodec:m4a")
+                  request.addOption("--merge-output-format", "mp4")
+                  request.addOption("--no-playlist")
+                  YoutubeDL.getInstance().execute(request) { progress, _, _ ->
+                      if (progress >= 0) runOnUiThread {
+                          if (busy) status.text = "جاري التنزيل ${progress.toInt()}%"
+                      }
+                  }
+              }
+
+              // تيك توك يمنع yt-dlp على أندرويد، فنستخدم خدمة tikwm
+              private fun tiktok(url: String, folder: File) {
+                  val api = "https://www.tikwm.com/api/?url=" + URLEncoder.encode(url, "UTF-8")
+                  val json = JSONObject(open(api).inputStream.bufferedReader().use { it.readText() })
+                  if (json.optInt("code", -1) != 0) throw Exception(json.optString("msg"))
+                  val data = json.getJSONObject("data")
+                  if (data.has("images")) throw Exception("هذا منشور صور مو فيديو")
+                  var video = data.getString("play")
+                  if (video.startsWith("/")) video = "https://www.tikwm.com$video"
+                  val connection = open(video)
+                  val total = connection.contentLengthLong
+                  val file = File(folder, "tiktok_" + data.optString("id", "video") + ".mp4")
+                  connection.inputStream.use { input ->
+                      file.outputStream().use { out ->
+                          val buffer = ByteArray(65536)
+                          var done = 0L
+                          var shown = -1L
+                          while (true) {
+                              val n = input.read(buffer)
+                              if (n < 0) break
+                              out.write(buffer, 0, n)
+                              done += n
+                              val percent = if (total > 0) done * 100 / total else -1L
+                              if (percent != shown) {
+                                  shown = percent
+                                  runOnUiThread {
+                                      if (busy) status.text = "جاري التنزيل $percent%"
+                                  }
+                              }
+                          }
+                          if (total > 0 && done < total) throw Exception("انقطع التنزيل")
+                      }
+                  }
+              }
+
+              private fun open(address: String): HttpURLConnection {
+                  val connection = URL(address).openConnection() as HttpURLConnection
+                  connection.connectTimeout = 30000
+                  connection.readTimeout = 60000
+                  connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13)")
+                  if (connection.responseCode != 200) throw Exception("HTTP ${connection.responseCode}")
+                  return connection
               }
 
               private fun save(file: File) {
